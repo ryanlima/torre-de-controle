@@ -3,7 +3,12 @@
 Rodar: cd ~/.claude/skills/torre-de-controle/scripts/tests && nice -n 19 python3 -m unittest -v test_torre_estacionar
 Nada toca o Orca de verdade: um `orca` falso no PATH responde com fixtures e anota as chamadas.
 """
-import json, os, subprocess, tempfile, textwrap, time, unittest
+import io, json, os, shlex, subprocess, sys, tempfile, textwrap, time, unittest
+
+
+def open(f, mode="r"):  # UTF-8 e LF em qualquer sistema
+    return io.open(f, mode, encoding="utf-8", newline="\n" if "w" in mode else None)
+
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 TORRE = os.path.join(os.path.dirname(AQUI), "torre.py")
@@ -55,6 +60,8 @@ class Base(unittest.TestCase):
         with open(os.path.join(self.bin, "orca"), "w") as fh:
             fh.write(FAKE_ORCA)
         os.chmod(os.path.join(self.bin, "orca"), 0o755)
+        with open(os.path.join(self.bin, "orca.cmd"), "w") as fh:  # Windows não executa shebang
+            fh.write(f'@"{sys.executable}" "%~dp0orca" %*\n')
         self.wt = os.path.join(self.tmp, "wt")
         os.makedirs(self.wt)
         self.ps([("w", PANE_A, "done"), ("w", PANE_B, "working"), ("w", PANE_C, "done")])
@@ -95,7 +102,7 @@ class Base(unittest.TestCase):
         return out
 
     def env(self, **kw):
-        e = dict(os.environ, TORRE_DIR=self.dir, FAKE_ORCA_DIR=self.fake, PATH=self.bin + ":" + os.environ["PATH"],
+        e = dict(os.environ, TORRE_DIR=self.dir, FAKE_ORCA_DIR=self.fake, PATH=self.bin + os.pathsep + os.environ["PATH"],
                  ORCA_PANE_KEY=EU, TORRE_FIXTURE_PROCS=os.path.join(self.fake, "procs.json"),
                  TORRE_FIXTURE_SESSOES=os.path.join(self.fake, "sessoes.json"))
         e.pop("TORRE_FIXTURE_TERMINAIS", None)
@@ -103,7 +110,7 @@ class Base(unittest.TestCase):
         return e
 
     def torre(self, *args, **kw):
-        return subprocess.run(["python3", TORRE, *args], capture_output=True, text=True, env=self.env(**kw), timeout=30)
+        return subprocess.run([sys.executable, TORRE, *args], capture_output=True, text=True, encoding="utf-8", env=self.env(**kw), timeout=30)
 
     def chamadas(self):
         f = os.path.join(self.fake, "calls.log")
@@ -116,7 +123,7 @@ class Base(unittest.TestCase):
 class HookTest(Base):
     def hook(self, payload, pane=PANE_A, **kw):
         e = self.env(ORCA_PANE_KEY=pane, **kw)
-        return subprocess.run(["sh", HOOK], input=payload, capture_output=True, text=True, env=e, timeout=10)
+        return subprocess.run(["sh", HOOK], input=payload, capture_output=True, text=True, encoding="utf-8", env=e, timeout=10)
 
     def payload(self, sid="11111111-aaaa", cwd=None, ativo=False):
         return json.dumps({"session_id": sid, "cwd": cwd or self.wt, "stop_hook_active": ativo,
@@ -179,7 +186,7 @@ class HookTest(Base):
     def test_sem_pane_nao_faz_nada(self):
         f = self.escreve("A", pane=PANE_A)
         e = self.env(); e.pop("ORCA_PANE_KEY")
-        r = subprocess.run(["sh", HOOK], input=self.payload(), capture_output=True, text=True, env=e)
+        r = subprocess.run(["sh", HOOK], input=self.payload(), capture_output=True, text=True, encoding="utf-8", env=e)
         self.assertEqual((r.returncode, r.stdout), (0, ""))
         self.assertNotIn("sessao", ler(f))
 
@@ -274,6 +281,18 @@ class EstacionarTest(Base):
         self.assertIn("⏳ 1 aguardando terceiros: Fulana 1 · 🅿 G", out)
 
 
+    def test_aba_fechada_segue_o_terminal_quando_o_ps_omite_o_agente(self):
+        self.ps([])
+        self._json("terminals.json", {"result": {"terminals": [
+            {"handle": "h1", "tabId": "viva", "leafId": "l", "verdict": "live"},
+            {"handle": "h2", "tabId": "morta", "leafId": "l", "verdict": "exited"}]}})
+        self.escreve("V", pane="viva:l", estado="precisa-de-mim")
+        self.escreve("M", pane="morta:l", estado="precisa-de-mim")
+        out = self.torre("varredura").stdout.splitlines()
+        self.assertNotIn("aba fechada", next(l for l in out if l.startswith("🔴 V ")))
+        self.assertIn("aba fechada", next(l for l in out if l.startswith("🔴 M ")))
+
+
 class RetomarTest(Base):
     def estacionado(self, **kw):
         base = dict(pane=PANE_A, sessao="sess-9", cwd=self.wt, worktree=self.wt, repo=self.wt, branch="feat/X",
@@ -298,7 +317,7 @@ class RetomarTest(Base):
         cria = self.mudancas()
         self.assertEqual(len(cria), 1)
         self.assertEqual(cria[0][:4], ["terminal", "create", "--worktree", f"path:{self.wt}"])
-        self.assertEqual(cria[0][cria[0].index("--command") + 1], f"cd {self.wt} && claude --resume sess-9")
+        self.assertEqual(cria[0][cria[0].index("--command") + 1], f"cd {shlex.quote(self.wt)} && claude --resume sess-9")
         self.assertEqual(cria[0][cria[0].index("--title") + 1], "A")
         c = self.le("A")
         self.assertEqual((c["pane"], c["estacionado_em"], c["estado"]), ("tabN:leafN", "", "aguardando"))
@@ -334,7 +353,7 @@ class TetoTest(Base):
         self.escreve("TRABALHA", pane=PANE_B, estado="aguardando", estado_desde="2026-11-01T10:00-03:00")
 
     def test_le_limite_de_regras(self):
-        r = subprocess.run(["python3", "-c", "import torre; print(torre.LIMITE_VIVOS)"], capture_output=True, text=True,
+        r = subprocess.run([sys.executable, "-c", "import torre; print(torre.LIMITE_VIVOS)"], capture_output=True, text=True, encoding="utf-8",
                            cwd=os.path.dirname(TORRE))
         self.assertEqual(r.stdout.strip(), "6")
 
@@ -375,6 +394,55 @@ class TetoTest(Base):
         self.assertLessEqual(len(out), 15)
         self.assertTrue(out[-2].startswith("🅿 30 agentes vivos"))
         self.assertEqual(len([l for l in out if l.startswith("🅿")]), 1)
+
+
+@unittest.skipUnless(os.name == "nt", "só Windows")
+class WindowsTest(Base):
+    def setUp(self):
+        super().setUp()
+        sys.path.insert(0, os.path.dirname(TORRE))
+        import torre
+        self.mod = torre
+        self.addCleanup(setattr, torre, "SESSOES_CLAUDE", torre.SESSOES_CLAUDE)
+        torre.SESSOES_CLAUDE = self.fake
+        self.filho = subprocess.Popen([sys.executable, "-c", "input()"], stdin=subprocess.PIPE,
+                                      env=dict(os.environ, ORCA_PANE_KEY="tabÇ:leaf"))
+        self.addCleanup(self.filho.communicate, b"\n")
+        time.sleep(0.5)
+
+    def test_le_ambiente_de_outro_processo(self):
+        exe, env = self.mod._processo_windows(self.filho.pid, True)
+        self.assertTrue(exe.lower().endswith("python.exe"), exe)
+        self.assertEqual(env.get("ORCA_PANE_KEY"), "tabÇ:leaf")
+
+    def test_sessao_de_pid_que_nao_e_claude_nao_conta(self):
+        self._json(f"{self.filho.pid}.json", {"sessionId": "s", "cwd": self.wt})
+        self.assertEqual(self.mod._sessoes_windows(), [])
+
+    def test_reconhece_claude_atualizado_em_uso(self):
+        for exe, ok in (("C:\\x\\claude.exe", True), ("C:\\x\\claude.exe.old.1798467580387", True),
+                        ("C:\\x\\python.exe", False), ("C:\\x\\claude.exe.bak", False), (None, False)):
+            self.assertEqual(self.mod.eh_claude(exe), ok, exe)
+
+    def test_sessao_do_pane_recusa_conversa_em_job(self):
+        self.mod.eh_claude, antes = (lambda exe: True), self.mod.eh_claude
+        self.addCleanup(setattr, self.mod, "eh_claude", antes)
+        d = {"sessionId": "s", "cwd": self.wt, "kind": "interactive"}
+        self._json(f"{self.filho.pid}.json", d)
+        self.assertEqual(self.mod.sessao_do_pane("tabÇ:leaf"), {"sessao": "s", "cwd": self.wt})
+        self._json(f"{self.filho.pid}.json", {**d, "parkedJobId": "j"})
+        self.assertEqual(self.mod.sessao_do_pane("tabÇ:leaf"), {})
+
+    def test_de_bot_ignora_barra_e_maiuscula(self):
+        self.assertTrue(self.mod.de_bot(os.path.join(BOTS, "x").replace("\\", "/").upper()))
+        self.assertFalse(self.mod.de_bot(self.wt))
+        self.assertFalse(self.mod.de_bot(""))
+
+    def test_card_sai_em_lf(self):
+        f = os.path.join(self.ag, "L.md")
+        self.mod.escrever_card(f, {"task": "L"})
+        with io.open(f, "rb") as fh:
+            self.assertNotIn(b"\r", fh.read())
 
 
 if __name__ == "__main__":
