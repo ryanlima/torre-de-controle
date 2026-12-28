@@ -1,7 +1,7 @@
 ---
 name: torre-de-controle
 description: Orquestração pessoal dos agentes do Ryan no Orca - status por agente em ~/.torre/agentes, fila "precisa de mim", foco do dia, daily, weekly, handoff de fim de dia e resumo de thread do Slack, com limite de WIP. Use when /manha, /varredura, /daily, /weekly, /fim-do-dia, /thread, ou quando pedirem "status de todos os agentes", "o que cada agente está fazendo", "o que precisa de mim", "atualiza pra daily", "puxe o que andou hoje", "monta a weekly", "registra esta task na torre" ou ao assumir uma task numa sessão nova. Do NOT use for acompanhar entrega em produção (acompanhamento-prod), regressivo da release (regressivo) nem para operar worktrees e terminais do Orca (orca-cli).
-license: CC-BY-4.0
+license: MIT
 metadata:
   author: Ryan Lima
   version: 1.3.0
@@ -82,7 +82,7 @@ O plugin em `~/.torre/plugin-radar` mostra o radar, o feed "O que mudou" e a con
 
 ## Examples
 - "status de todos os agentes" → `/varredura`; se pedir detalhe, tabela curta por agente com `coletar` (task, estado, último passo, próximo passo).
-- "assumimos a PROJ-4950, vamos levar até o QA" → `registrar --task PROJ-4950 --titulo "Login configurável pelo CMS" --tipo codigo --branch feat/PROJ-4950` e segue a task.
+- "assumimos a PROJ-104, vamos levar até o QA" → `registrar --task PROJ-104 --titulo "Filtro por data na lista de pedidos" --tipo codigo --branch feat/PROJ-104` e segue a task.
 - "atualiza pra daily" na segunda → `/daily` com "Sexta:".
 
 ## Problemas comuns
