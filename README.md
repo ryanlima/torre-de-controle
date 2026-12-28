@@ -4,7 +4,7 @@ Orquestração pessoal de agentes Claude Code rodando em abas do [Orca](https://
 
 A torre trabalha com leitura e rascunho: a instrução é não mandar mensagem nem mudar task sem confirmação. Isso é regra de prompt, não uma trava técnica, e um agente pode descumprir. Se precisar de garantia, use as permissões ou um hook `PreToolUse` do Claude Code.
 
-![Radar da torre com cards de exemplo: à esquerda a fila do que precisa de decisão, à direita o radar com os agentes por estado e há quanto tempo estão nele](docs/radar.png)
+![Radar da torre com cards de exemplo: a varredura gira, um card abre com a decisão pendente e depois aparecem os agentes trabalhando](docs/radar.gif)
 
 *Radar no Orca, com dados fictícios. Quanto mais longe do centro, mais tempo o agente está naquele estado.*
 
@@ -23,7 +23,7 @@ A torre trabalha com leitura e rascunho: a instrução é não mandar mensagem n
 ./install.sh            # cria symlinks em ~/.claude/skills e ~/.claude/commands
 ```
 
-No Windows, rode pelo Git Bash: o script copia em vez de criar symlink (depois de um `git pull`, `./install.sh --atualizar`). Use `python` no lugar de `python3` nos comandos abaixo. O radar (`plugin-radar/`) ainda usa caminhos do macOS.
+No Windows, rode pelo Git Bash: o script copia em vez de criar symlink (depois de um `git pull`, `./install.sh --atualizar`). Use `python` no lugar de `python3` nos comandos abaixo.
 
 Depois, adicione o Stop hook em `~/.claude/settings.json`:
 
@@ -37,7 +37,7 @@ Depois, adicione o Stop hook em `~/.claude/settings.json`:
 }
 ```
 
-Radar (opcional, só macOS: os caminhos do Orca e do Chrome estão fixos em `plugin-radar/src/worker.ts`), com o Orca aberto:
+Radar (opcional, macOS e Windows: os caminhos do Orca e do Chrome ficam em `plugin-radar/src/worker.ts`), com o Orca aberto:
 
 ```sh
 cd plugin-radar
