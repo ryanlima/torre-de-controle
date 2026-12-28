@@ -25,7 +25,7 @@ O gargalo do Ryan é atenção, não execução. Esta skill transforma o estado 
 3. Estados (o script recusa outro valor): `rodando` | `travado` | `precisa-de-mim` | `aguardando` (esperando terceiro) | `pronto-pra-review` | `pausado` | `concluido`. Tipos: `codigo` | `pesquisa`.
 4. Complementos sob demanda: ClickUp (conector claude.ai, assignee do Ryan), `gh` (PRs e reviews), `git log`, memória do projeto e, para a missão, o arquivo de progresso indicado em `progresso_missao` no `~/.torre/config.json` (se houver).
 
-Script único (só stdlib): `python3 ~/.claude/skills/torre-de-controle/scripts/torre.py <subcomando>`
+Script único (só stdlib): `python3 ~/.claude/skills/torre-de-controle/scripts/torre.py <subcomando>` (no Windows, `python` no lugar de `python3`)
 - `varredura`: a fila pronta, já ordenada e cortada.
 - `coletar [--git-desde "2026-11-13 00:00"] [--prs]`: JSON com itens (status + Orca), agentes `sem_status`, WIP, commits e PRs.
 - `registrar --task PROJ-123 --titulo "..." --tipo codigo --link URL --branch B [--trocar|--junto]`: cria ou atualiza o status ligado ao pane desta sessão (usa `ORCA_PANE_KEY`). Se a aba já tem outro card ativo, recusa (exit 3) até vir `--trocar` (pausa o anterior) ou `--junto`. Avisa se estourou o WIP.

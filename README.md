@@ -23,6 +23,8 @@ A torre trabalha com leitura e rascunho: a instrução é não mandar mensagem n
 ./install.sh            # cria symlinks em ~/.claude/skills e ~/.claude/commands
 ```
 
+No Windows, rode pelo Git Bash: o script copia em vez de criar symlink (depois de um `git pull`, `./install.sh --atualizar`). Use `python` no lugar de `python3` nos comandos abaixo. O radar (`plugin-radar/`) ainda usa caminhos do macOS.
+
 Depois, adicione o Stop hook em `~/.claude/settings.json`:
 
 ```json

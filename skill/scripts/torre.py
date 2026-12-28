@@ -16,7 +16,9 @@ Subcomandos:
   retomar    --task T [--aplicar]                            reabre a conversa (claude --resume) numa aba nova
 Só stdlib. Nenhuma credencial: gh e orca usam a autenticação que já existe na máquina.
 """
-import argparse, datetime as dt, glob, html, json, os, re, shlex, shutil, subprocess, sys
+import argparse, datetime as dt, glob, html, json, os, pathlib, re, shlex, shutil, subprocess, sys
+
+WINDOWS = os.name == "nt"
 
 TORRE = os.path.expanduser(os.environ.get("TORRE_DIR", "~/.torre"))
 AGENTES = os.path.join(TORRE, "agentes")
@@ -69,9 +71,15 @@ def agora():
     return dt.datetime.now().astimezone()
 
 
+def _exec(cmd, timeout):
+    """No Windows, resolve pelo PATHEXT (.exe/.cmd). A saída é sempre UTF-8, não a codepage do sistema."""
+    cmd = [shutil.which(cmd[0]) or cmd[0], *cmd[1:]]
+    return subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout)
+
+
 def sh(cmd, timeout=15):
     try:
-        r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        r = _exec(cmd, timeout)
         return r.stdout if r.returncode == 0 else ""
     except Exception:
         return ""
@@ -80,7 +88,7 @@ def sh(cmd, timeout=15):
 def run(cmd, timeout=30):
     """(código de saída, stdout+stderr) — para comandos que mudam algo e precisam do erro."""
     try:
-        r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        r = _exec(cmd, timeout)
         return r.returncode, (r.stdout or "") + (r.stderr or "")
     except Exception as e:
         return 1, str(e)
@@ -138,7 +146,7 @@ def ler_card(f):
 
 def escrever_card(f, d):
     extras = [k for k in d if k not in ORDEM and not k.startswith("_")]
-    with open(f, "w", encoding="utf-8") as fh:
+    with open(f, "w", encoding="utf-8", newline="\n") as fh:  # LF sempre: o stop-hook.sh lê com grep
         fh.write("\n".join(f"{k}: {d.get(k, '') or ''}" for k in ORDEM + extras) + "\n")
 
 
@@ -198,8 +206,14 @@ def ler_historico(dia=None):
     return [json.loads(l) for l in open(f, encoding="utf-8") if l.strip()]
 
 
+def de_bot(caminho):
+    """Dentro de ~/.orca/bots? normcase iguala barra e maiúscula no Windows."""
+    c, b = (os.path.normcase(os.path.normpath(x)) for x in (caminho or ".", BOTS))
+    return c == b or c.startswith(b + os.sep)
+
+
 def ler_orca(fixture=None):
-    raw = open(fixture).read() if fixture else sh(["orca", "worktree", "ps", "--json"])
+    raw = open(fixture, encoding="utf-8").read() if fixture else sh(["orca", "worktree", "ps", "--json"])
     if not raw:
         return [], "orca indisponível"
     try:
@@ -230,14 +244,14 @@ def ler_orca(fixture=None):
                 "unread": bool(w.get("unread")),
                 "worktree": caminho,
                 "repo_path": principal.get(w.get("repoId")) or caminho,
-                "bot": caminho == BOTS or caminho.startswith(BOTS + os.sep),
+                "bot": de_bot(caminho),
             })
     return agentes, None
 
 
 def lista_terminais(fixture=None):
     fixture = fixture or os.environ.get("TORRE_FIXTURE_TERMINAIS")
-    raw = open(fixture).read() if fixture else sh(["orca", "terminal", "list", "--json"])
+    raw = open(fixture, encoding="utf-8").read() if fixture else sh(["orca", "terminal", "list", "--json"])
     try:
         return json.loads(raw)["result"]["terminals"]
     except Exception:
@@ -257,6 +271,10 @@ def cruzar(status, agentes):
         if a:
             usados.add(a["pane"])
         itens.append({**s, "orca": a})
+    # O `worktree ps` pode omitir um agente cujo terminal segue aberto: confere antes de dizer "aba fechada".
+    abertos = panes_vivos() if any(i.get("pane") and not i["orca"] for i in itens) else set()
+    for i in itens:
+        i["_aba"] = bool(i["orca"]) or i.get("pane") in abertos
     eu = os.environ.get("ORCA_PANE_KEY")
     soltos = [a for a in agentes if a["pane"] not in usados and a["pane"] != eu]
     soltos.sort(key=lambda a: (a["estado_orca"] == "done", -a["atualizado_ms"]))
@@ -295,17 +313,85 @@ def por_pessoa(itens):
 def marca_aba(i):
     if i.get("estacionado_em"):
         return " · 🅿 estacionado"
-    return " · aba fechada" if not i.get("orca") else ""
+    return " · aba fechada" if not i.get("_aba") else ""
 
 
 SESSOES_CLAUDE = os.path.expanduser("~/.claude/sessions")
+
+
+def _processo_windows(pid, com_env=False):
+    """(executável, ambiente) de um processo vivo no Windows, ou (None, {}). O ambiente vem do PEB (só 64 bits)."""
+    import ctypes
+    from ctypes import wintypes as w
+    k, nt = ctypes.WinDLL("kernel32"), ctypes.WinDLL("ntdll")
+    k.OpenProcess.restype = w.HANDLE
+    k.OpenProcess.argtypes = [w.DWORD, w.BOOL, w.DWORD]
+    k.CloseHandle.argtypes = [w.HANDLE]
+    k.GetExitCodeProcess.argtypes = [w.HANDLE, ctypes.POINTER(w.DWORD)]
+    k.QueryFullProcessImageNameW.argtypes = [w.HANDLE, w.DWORD, w.LPWSTR, ctypes.POINTER(w.DWORD)]
+    k.ReadProcessMemory.argtypes = [w.HANDLE, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_size_t, ctypes.c_void_p]
+    nt.NtQueryInformationProcess.argtypes = [w.HANDLE, ctypes.c_int, ctypes.c_void_p, w.ULONG, ctypes.c_void_p]
+    h = k.OpenProcess(0x1000 | (0x10 if com_env else 0), False, int(pid))  # QUERY_LIMITED_INFORMATION | VM_READ
+    if not h:
+        return None, {}
+    try:
+        cod, n, nome = w.DWORD(), w.DWORD(32768), ctypes.create_unicode_buffer(32768)
+        if not k.GetExitCodeProcess(h, ctypes.byref(cod)) or cod.value != 259:  # 259 = STILL_ACTIVE
+            return None, {}
+        if not k.QueryFullProcessImageNameW(h, 0, nome, ctypes.byref(n)):
+            return None, {}
+        if not com_env or ctypes.sizeof(ctypes.c_void_p) != 8:
+            return nome.value, {}
+
+        def le(end, tam):
+            buf = ctypes.create_string_buffer(tam)
+            return buf.raw if k.ReadProcessMemory(h, end, buf, tam, None) else b""
+
+        info = (ctypes.c_void_p * 6)()  # PROCESS_BASIC_INFORMATION; [1] = PEB
+        if nt.NtQueryInformationProcess(h, 0, info, ctypes.sizeof(info), None) != 0 or not info[1]:
+            return nome.value, {}
+        params = int.from_bytes(le(info[1] + 0x20, 8), "little")
+        end = int.from_bytes(le(params + 0x80, 8), "little") if params else 0
+        tam = int.from_bytes(le(params + 0x3F0, 8), "little") if params else 0
+        bruto = le(end, tam) if end and 0 < tam < 1 << 22 else b""
+        pares = (l.partition("=") for l in bruto.decode("utf-16-le", "replace").split("\0") if "=" in l[1:])
+        return nome.value, {a: v for a, _, v in pares}
+    finally:
+        k.CloseHandle(h)
+
+
+def eh_claude(exe):
+    """Ao se atualizar, o Claude renomeia o binário em uso para claude.exe.old.<n>; a sessão continua viva."""
+    return bool(re.fullmatch(r"claude\.exe(\.old\.\d+)?", re.split(r"[\\/]", exe or "")[-1].lower()))
+
+
+def _sessoes_windows():
+    """Sem ps/lsof: ~/.claude/sessions/<pid>.json cujo pid ainda é um claude.exe vivo."""
+    out = []
+    for f in glob.glob(os.path.join(SESSOES_CLAUDE, "*.json")):
+        pid = os.path.splitext(os.path.basename(f))[0]
+        if not pid.isdigit():
+            continue
+        exe, _ = _processo_windows(pid)
+        if not eh_claude(exe):
+            continue  # processo morto, ou pid reaproveitado por outro programa
+        try:
+            with open(f, encoding="utf-8") as fh:
+                d = json.load(fh)
+        except (OSError, ValueError):
+            continue
+        out.append({"pid": pid, "cwd": d.get("cwd", ""), "sessao": d.get("sessionId", ""), "tipo": d.get("kind", ""),
+                    "job": d.get("parkedJobId", "")})
+    return out
 
 
 def processos_claude():
     """Processos `claude` vivos na máquina (pid, cwd). O `orca worktree ps` lista também agentes dormindo, sem processo."""
     fx = os.environ.get("TORRE_FIXTURE_PROCS")
     if fx:
-        return json.load(open(fx))
+        return json.load(open(fx, encoding="utf-8"))
+    if WINDOWS:
+        return _sessoes_windows()
     pids = []
     for l in sh(["ps", "-axo", "pid=,command="]).splitlines():
         partes = l.split(None, 2)
@@ -330,6 +416,12 @@ def sessao_do_pane(pane):
         return (json.load(open(fx)) if os.path.exists(fx) else {}).get(pane, {})
     if not pane:
         return {}
+    if WINDOWS:
+        for p in _sessoes_windows():
+            if p["sessao"] and p["tipo"] != "bg" and _processo_windows(p["pid"], True)[1].get("ORCA_PANE_KEY") == pane:
+                # conversa continuada num job de fundo: não dá para saber qual retomar; exige --sessao
+                return {} if p["job"] else {"sessao": p["sessao"], "cwd": p["cwd"]}
+        return {}
     pids = [p["pid"] for p in processos_claude()]
     if not pids:
         return {}
@@ -348,11 +440,11 @@ def sessao_do_pane(pane):
 
 def vivos(agentes=None):
     """Processos claude vivos, sem os bots de ~/.orca/bots (cwd lá dentro)."""
-    return [p for p in processos_claude() if not (p["cwd"] == BOTS or p["cwd"].startswith(BOTS + os.sep))]
+    return [p for p in processos_claude() if not de_bot(p["cwd"])]
 
 
 def panes_vivos():
-    return {f"{t.get('tabId')}:{t.get('leafId')}" for t in lista_terminais()}
+    return {f"{t.get('tabId')}:{t.get('leafId')}" for t in lista_terminais() if t.get("verdict") != "exited"}
 
 
 def sugerir_estacionar(status, agentes):
@@ -686,7 +778,8 @@ def cmd_retomar(a):
         sys.exit(4)
     wt = c.get("worktree") if c.get("worktree") and os.path.isdir(c["worktree"]) else cwd
     comando = f"cd {shlex.quote(cwd)} && claude --resume {shlex.quote(sessao)}"
-    criar = ["orca", "terminal", "create", "--worktree", f"path:{wt}", "--title", a.task, "--command", comando, "--json"]
+    criar = ["orca", "terminal", "create", "--worktree", f"path:{wt}", "--title", a.task, "--command", comando,
+             *(["--shell", "git-bash"] if WINDOWS else []), "--json"]  # o comando é POSIX; o padrão no Windows pode ser PowerShell
     print(f"{a.task} [{c.get('estado')}] estacionado {c['estacionado_em']} → retomar")
     print("  " + " ".join(shlex.quote(x) for x in criar))
     if not a.aplicar:
@@ -796,7 +889,7 @@ def dados_painel(fixture=None):
                 "bloqueio": i.get("bloqueio", ""), "proximo": i.get("proximo_passo", ""), "ultimo": i.get("ultimo_passo", ""),
                 "espera_de": i.get("espera_de", ""), "bloqueia": i.get("bloqueia", ""),
                 "link": link if link.startswith("https://") else "", "pr_url": o.get("pr_url", ""), "checks": o.get("checks"),
-                "aba_viva": bool(o), "estado_orca": o.get("estado_orca"), "modo": o.get("modo", ""),
+                "aba_viva": i["_aba"], "estado_orca": o.get("estado_orca"), "modo": o.get("modo", ""),
                 "ferramenta": o.get("ferramenta", ""), "fala": o.get("ultima_msg", ""), "orca_desde_ms": o.get("desde_ms", 0),
                 "switch": f"orca terminal switch --terminal {h}" if h else "",
                 "estacionado": bool(i.get("estacionado_em")), "estacionado_em": i.get("estacionado_em", ""), "retomar": f"python3 ~/.claude/skills/torre-de-controle/scripts/torre.py retomar --task {i.get('task')} --aplicar"}
@@ -895,7 +988,7 @@ def cmd_painel(a):
         fh.write(html_painel(d))
     print(ph)
     if a.abrir:
-        url = "file://" + ph
+        url = pathlib.Path(ph).resolve().as_uri()
         abas = json.loads(sh(["orca", "tab", "list", "--json"]) or "{}")
         pagina = None
         for t in (abas.get("result") or {}).get("tabs", []):
@@ -907,11 +1000,13 @@ def cmd_painel(a):
         elif sh(["orca", "tab", "create", "--url", url, "--focus", "--json"]):
             print("aberto numa aba do navegador do Orca")
         else:
-            subprocess.run(["open", ph])
+            os.startfile(ph) if WINDOWS else subprocess.run(["open", ph])
             print("Orca não abriu; aberto no navegador padrão")
 
 
 def main():
+    for s in (sys.stdout, sys.stderr):  # console do Windows é cp1252 e quebra nos emojis
+        s.reconfigure(encoding="utf-8")
     p = argparse.ArgumentParser()
     sp = p.add_subparsers(dest="cmd", required=True)
     v = sp.add_parser("varredura"); v.add_argument("--fixture"); v.set_defaults(fn=cmd_varredura)
