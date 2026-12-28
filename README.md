@@ -2,7 +2,7 @@
 
 Orquestração pessoal de agentes Claude Code rodando em abas do [Orca](https://github.com/stablyai/orca). Cada agente mantém um card de status; a torre junta tudo em filas curtas ("precisa de mim", pronto pra review, aguardando terceiros), monta daily, weekly e handoff de fim de dia, e controla o limite de trabalho em andamento (WIP) e de agentes vivos.
 
-Tudo é leitura e rascunho: a torre nunca manda mensagem nem muda task sem confirmação.
+A torre trabalha com leitura e rascunho: a instrução é não mandar mensagem nem mudar task sem confirmação. Isso é regra de prompt, não uma trava técnica, e um agente pode descumprir. Se precisar de garantia, use as permissões ou um hook `PreToolUse` do Claude Code.
 
 ![Radar da torre com cards de exemplo: à esquerda a fila do que precisa de decisão, à direita o radar com os agentes por estado e há quanto tempo estão nele](docs/radar.png)
 
@@ -35,7 +35,7 @@ Depois, adicione o Stop hook em `~/.claude/settings.json`:
 }
 ```
 
-Radar (opcional), com o Orca aberto:
+Radar (opcional, só macOS: os caminhos do Orca e do Chrome estão fixos em `plugin-radar/src/worker.ts`), com o Orca aberto:
 
 ```sh
 cd plugin-radar
