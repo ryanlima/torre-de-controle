@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Torre</title>
+<link rel="stylesheet" href="./radar.css">
+</head><body>
+<aside>
+  <div class="cabeca">
+    <div class="linha"><h1>Torre</h1><button class="atualizar" id="atualizar" type="button">Atualizar</button></div>
+    <p id="sub">Lendo os cards…</p>
+    <div class="teto" id="teto" hidden></div>
+  </div>
+  <div class="visoes" id="visoes" role="group" aria-label="Escolher a visão">
+    <button type="button" data-v="radar" aria-pressed="true">Radar</button>
+    <button type="button" data-v="feed">O que mudou</button>
+    <button type="button" data-v="conversa">Conversa</button>
+  </div>
+  <div class="setores" id="setores" role="group" aria-label="Escolher o setor do radar"></div>
+  <div class="lista" id="lista" aria-live="polite"></div>
+  <form class="compor" id="compor" hidden>
+    <label for="compor-texto">Mensagem para a torre</label>
+    <textarea id="compor-texto" rows="3" maxlength="1500" placeholder="Ex.: conclui o DESAFIOS e pausa os três subs"></textarea>
+    <div class="linha"><span>⌘ Enter envia</span><button type="submit">Enviar à torre</button></div>
+  </form>
+  <div class="soltas" id="soltas"></div>
+</aside>
+<div class="escopo"><svg id="radar" viewBox="-430 -345 860 690" role="img" aria-label="Radar dos agentes: quanto mais longe do centro, mais tempo no estado"></svg></div>
+<script src="./radar.js"></script>
+</body></html>

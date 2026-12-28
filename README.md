@@ -1,0 +1,64 @@
+# Torre de controle
+
+Orquestração pessoal de agentes Claude Code rodando em abas do [Orca](https://github.com/stablyai/orca). Cada agente mantém um card de status; a torre junta tudo em filas curtas ("precisa de mim", pronto pra review, aguardando terceiros), monta daily, weekly e handoff de fim de dia, e controla o limite de trabalho em andamento (WIP) e de agentes vivos.
+
+Tudo é leitura e rascunho: a torre nunca manda mensagem nem muda task sem confirmação.
+
+## O que tem aqui
+
+| Pasta | O que é |
+| --- | --- |
+| `skill/` | A skill do Claude Code: `SKILL.md`, `regras.md` (WIP e prioridade, editável), `voz.md` (tom das mensagens), `references/formatos.md` (formato fixo de cada comando), `scripts/torre.py` (CLI só com stdlib), `scripts/stop-hook.sh` e os testes |
+| `commands/` | Slash commands `/manha`, `/varredura`, `/daily`, `/weekly`, `/fim-do-dia` e `/thread`, que chamam a skill |
+| `plugin-radar/` | Plugin do Orca com o painel visual (radar): cards por estado, conversa com a torre, estacionar e retomar agentes |
+| `exemplos/agentes/` | Cards fictícios para testar sem dados reais |
+
+## Instalação
+
+```sh
+./install.sh            # cria symlinks em ~/.claude/skills e ~/.claude/commands
+```
+
+Depois, adicione o Stop hook em `~/.claude/settings.json`:
+
+```json
+{
+  "hooks": {
+    "Stop": [
+      { "hooks": [ { "type": "command", "command": "sh ~/.claude/skills/torre-de-controle/scripts/stop-hook.sh", "timeout": 5 } ] }
+    ]
+  }
+}
+```
+
+Radar (opcional), com o Orca aberto:
+
+```sh
+cd plugin-radar
+orca plugin validate .
+orca plugin dev watch .
+```
+
+## Uso rápido
+
+```sh
+# fila com os cards de exemplo
+TORRE_DIR=$PWD/exemplos python3 skill/scripts/torre.py varredura
+
+# dentro de uma sessão de agente, ao assumir uma task
+python3 ~/.claude/skills/torre-de-controle/scripts/torre.py registrar --task PROJ-101 --titulo "..." --tipo codigo --branch fix/PROJ-101
+
+# testes
+python3 -m unittest discover -s skill/scripts/tests
+```
+
+Variáveis: `TORRE_DIR` (padrão `~/.torre`), `TORRE_STALE_MIN` (minutos até o Stop hook cobrar atualização do card, padrão 20).
+
+## Card de status
+
+Um arquivo por task em `$TORRE_DIR/agentes/<TASK>.md`, um campo por linha (`task`, `link`, `titulo`, `tipo`, `estado`, `branch`, `pane`, `ultimo_passo`, `proximo_passo`, `bloqueio`, `espera_de`, `bloqueia`, `atualizado_em`). Estados: `rodando`, `travado`, `precisa-de-mim`, `pronto-pra-review`, `aguardando`, `pausado`, `concluido`. Veja `exemplos/agentes/`.
+
+## Observações
+
+- Ajustado para o fluxo de um time específico (GitHub, ClickUp e Slack pelos conectores do Claude). Para os links de PR, crie `~/.torre/config.json` com `{"github_owner": "sua-org", "repo_padrao": "~/projetos/seu-repo", "setup_repo": "yarn install", "progresso_missao": "~/caminho/PROGRESSO.md"}` (fica fora do repo).
+- Não guarde dados de trabalho neste repositório: cards, histórico, conversa e estudos ficam em `~/.torre`, fora daqui.

@@ -1,0 +1,36 @@
+{
+  "manifestVersion": 2,
+  "id": "plugin-radar",
+  "name": "Torre",
+  "version": "0.1.0",
+  "description": "Radar dos agentes da torre de controle: o que precisa de você, o que roda e o que espera alguém.",
+  "engines": {
+    "orca": ">=1.4.246"
+  },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "src/worker.ts",
+  "contributes": {
+    "panels": [
+      {
+        "id": "radar",
+        "title": "Torre",
+        "icon": "gauge",
+        "entry": "src/radar.html",
+        "ui": "html"
+      }
+    ],
+    "settings": [
+      {
+        "key": "perfilChrome",
+        "title": "Perfil do Chrome da empresa (pasta em chrome://version, ex.: Profile 2)",
+        "type": "string",
+        "default": "Profile 2"
+      }
+    ]
+  },
+  "capabilities": [
+    { "kind": "agent:read" },
+    { "kind": "settings:own" }
+  ]
+}
