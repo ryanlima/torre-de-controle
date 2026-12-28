@@ -4,7 +4,7 @@
 
 let DADOS = null, AGORA = Date.now(), ITENS = [], atual = "decide", visao = "radar";
 const NO_ORCA = typeof window.orca !== "undefined" && window.orca.plugin;
-const TORRE_PY = "python3 ~/.claude/skills/torre-de-controle/scripts/torre.py";
+const TORRE_PY = (navigator.platform.startsWith("Win") ? "python" : "python3") + " ~/.claude/skills/torre-de-controle/scripts/torre.py";
 const ROTULO = {"precisa-de-mim": "Precisa de você", "travado": "Travado", "rodando": "Rodando",
   "aguardando": "Esperando alguém", "pronto-pra-review": "Pronto para review", "sem-card": "Aba sem card"};
 const SETORES = {

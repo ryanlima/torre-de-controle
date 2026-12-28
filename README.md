@@ -23,7 +23,7 @@ A torre trabalha com leitura e rascunho: a instrução é não mandar mensagem n
 ./install.sh            # cria symlinks em ~/.claude/skills e ~/.claude/commands
 ```
 
-No Windows, rode pelo Git Bash: o script copia em vez de criar symlink (depois de um `git pull`, `./install.sh --atualizar`). Use `python` no lugar de `python3` nos comandos abaixo. O radar (`plugin-radar/`) ainda usa caminhos do macOS.
+No Windows, rode pelo Git Bash: o script copia em vez de criar symlink (depois de um `git pull`, `./install.sh --atualizar`). Use `python` no lugar de `python3` nos comandos abaixo.
 
 Depois, adicione o Stop hook em `~/.claude/settings.json`:
 
@@ -37,7 +37,7 @@ Depois, adicione o Stop hook em `~/.claude/settings.json`:
 }
 ```
 
-Radar (opcional, só macOS: os caminhos do Orca e do Chrome estão fixos em `plugin-radar/src/worker.ts`), com o Orca aberto:
+Radar (opcional, macOS e Windows: os caminhos do Orca e do Chrome ficam em `plugin-radar/src/worker.ts`), com o Orca aberto:
 
 ```sh
 cd plugin-radar

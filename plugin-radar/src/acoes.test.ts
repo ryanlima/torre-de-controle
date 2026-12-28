@@ -1,5 +1,5 @@
 import { assert, mockHost, mountWorker, test } from 'orca/testing'
-import { argsChrome, argsTrocarAba, handleValido, perfilValido, urlPermitida } from './acoes'
+import { argsChrome, argsChromeWindows, argsTrocarAba, comandoPython, handleValido, perfilValido, urlPermitida } from './acoes'
 import * as main from './worker'
 
 test('só abre https do GitHub e do ClickUp', () => {
@@ -26,6 +26,12 @@ test('monta os argumentos do open e do orca', () => {
     ['terminal', 'switch', '--terminal', 'term_00000000-0000-4000-8000-000000000001', '--json'])
 })
 
+test('no Windows chama python e chrome.exe direto', () => {
+  assert.deepEqual(comandoPython(true, ['t.py', 'painel']), ['python', ['t.py', 'painel']])
+  assert.deepEqual(comandoPython(false, ['t.py', 'painel']), ['nice', ['-n', '19', 'python3', 't.py', 'painel']])
+  assert.deepEqual(argsChromeWindows('Default', 'https://github.com/x?a=1&b=2'), ['--profile-directory=Default', 'https://github.com/x?a=1&b=2'])
+})
+
 test('handle de terminal com formato do Orca', () => {
   assert.equal(handleValido('term_00000000-0000-4000-8000-000000000001'), 'term_00000000-0000-4000-8000-000000000001')
   assert.equal(handleValido('term_x; rm -rf ~'), null)
@@ -43,7 +49,9 @@ import { abaDaTorre, argsConcluir, argsEnviar, argsEstacionar, argsRetomar, said
 
 test('valida task e texto', () => {
   assert.equal(taskValida('PROJ-6173'), 'PROJ-6173')
+  assert.equal(taskValida('DESENCOSTA-1.1.0'), 'DESENCOSTA-1.1.0')
   assert.equal(taskValida('../etc'), null)
+  assert.equal(taskValida('a/../b'), null)
   assert.equal(textoValido('  concluída, PR mergeado \n'), 'concluída, PR mergeado')
   assert.equal(textoValido('a\u001b[2Jb'), 'a[2Jb')
   assert.equal(textoValido('   '), null)

@@ -24,6 +24,16 @@ export function argsChrome(perfil: string, url: string): string[] {
   return ['-na', 'Google Chrome', '--args', `--profile-directory=${perfil}`, url]
 }
 
+/** No Windows o chrome.exe recebe os argumentos direto, sem o `open`. */
+export function argsChromeWindows(perfil: string, url: string): string[] {
+  return [`--profile-directory=${perfil}`, url]
+}
+
+/** Comando que roda o torre.py. No Windows não há `nice`, e `python3` costuma ser só o atalho da Store. */
+export function comandoPython(windows: boolean, args: string[]): [string, string[]] {
+  return windows ? ['python', args] : ['nice', ['-n', '19', 'python3', ...args]]
+}
+
 /** Handle de terminal do Orca, como `orca terminal list` devolve. */
 export function handleValido(handle: unknown): string | null {
   return typeof handle === 'string' && /^term_[A-Za-z0-9-]{8,64}$/.test(handle) ? handle : null
@@ -35,7 +45,7 @@ export function argsTrocarAba(handle: string): string[] {
 
 /** Id de card da torre (nome do arquivo em ~/.torre/agentes). */
 export function taskValida(task: unknown): string | null {
-  return typeof task === 'string' && /^[A-Za-z0-9][A-Za-z0-9-]{1,60}$/.test(task) ? task : null
+  return typeof task === 'string' && /^[A-Za-z0-9][A-Za-z0-9.-]{1,60}$/.test(task) ? task : null
 }
 
 /** Texto que o painel manda para uma aba: sem vazio, até 2000 caracteres, sem bytes de controle. */
