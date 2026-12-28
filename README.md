@@ -4,6 +4,10 @@ Orquestração pessoal de agentes Claude Code rodando em abas do [Orca](https://
 
 Tudo é leitura e rascunho: a torre nunca manda mensagem nem muda task sem confirmação.
 
+![Radar da torre com cards de exemplo: à esquerda a fila do que precisa de decisão, à direita o radar com os agentes por estado e há quanto tempo estão nele](docs/radar.png)
+
+*Radar no Orca, com dados fictícios. Quanto mais longe do centro, mais tempo o agente está naquele estado.*
+
 ## O que tem aqui
 
 | Pasta | O que é |
